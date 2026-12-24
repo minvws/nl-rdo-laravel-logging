@@ -1,0 +1,54 @@
+publiccodeYmlVersion: "0.8"
+name: Laravel Logging
+url: https://github.com/minvws/nl-rdo-laravel-logging
+softwareType: library
+developmentStatus: stable
+
+organisation:
+  uri: https://github.com/minvws
+  name: Ministerie van Volksgezondheid, Welzijn en Sport
+
+platforms:
+  - web
+
+categories:
+  - it-security
+  - compliance-management
+
+description:
+  en:
+    localisedName: Laravel Logging
+    shortDescription: >-
+      Laravel provider that extends the minvws/audit-logger package with a
+      generic audit logging service.
+    longDescription: |
+      Laravel Logging extends the minvws/audit-logger package and provides a
+      generic logging service for Laravel applications. It allows you to easily
+      log audit events to the database, syslog or RabbitMQ.
+
+      Log events can be written with or without personally identifiable
+      information (PII), and the data written to the database or syslog can be
+      encrypted with a public/private key pair, so that logs can be written but
+      not directly read. Custom events can be created by extending the generic
+      log event class of the audit logger.
+    features:
+      - Audit logging service for Laravel applications
+      - Logging to the database via an Eloquent model
+      - Logging to syslog, optionally base64-encoded and encrypted
+      - Publishing log events to RabbitMQ
+      - Optional logging of PII data
+      - Custom log events
+
+legal:
+  license: EUPL-1.2
+  mainCopyrightOwner: Ministerie van Volksgezondheid, Welzijn en Sport
+
+maintenance:
+  type: internal
+  contacts:
+    - name: Ministerie van Volksgezondheid, Welzijn en Sport
+
+localisation:
+  localisationReady: false
+  availableLanguages:
+    - en

@@ -1,11 +1,22 @@
-# nl-rdo-laravel-logging
+# Laravel Logging (minvws/laravel-logging)
 
-This package extends the [minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger) package and provides a generic logging service for Laravel applications for
-the RDO platform. It allows to easily log events to the database, syslog or other destinations.
+This package extends the [minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger) package and provides
+a generic logging service for Laravel applications for the RDO platform. It allows to easily log events to the database,
+syslog or other destinations.
 
 ## Installation
 
-### Composer
+### Requirements
+
+- PHP ^8.2
+- Laravel 12 or 13 (`laravel/framework` ^12.0 | ^13.0)
+- PHP extension `sodium`
+- [minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger) ^0.4.0 (installed automatically)
+- [rabbitevents/rabbitevents](https://github.com/rabbitevents/rabbitevents) ^9.1 | ^10.0 (installed automatically, used
+  for writing log records to RabbitMQ)
+- Composer
+
+### Install
 
 You can install the package via the composer package manager:
 
@@ -13,30 +24,19 @@ You can install the package via the composer package manager:
 composer require minvws/laravel-logging
 ```
 
-### Configuration
+The `MinVWS\Logging\Laravel\LogServiceProvider` service provider is registered automatically through Laravel package
+discovery.
 
-The package can be configured in the `logging.php` file. The following options are available:
-
-| Option                             | Description                                          |
-|------------------------------------|------------------------------------------------------|
-| dblog_enabled                      | Enable logging to the database                       |
-| rabbitmq_enabled                   | Enable logging to RabbitMQ                           |
-| auditlog_model                     | The model to use for logging to the database         |
-| log_full_request                   | Log the full HTTP request                            |
-| syslog_enabled                     | Enable logging to syslog                             |
-| syslog_base64_encode_enabled       | Enable base64 encoding for syslog, cannot be disabled when syslog encrypt is enabled, default is `true` |
-| syslog_encrypt                     | Encrypt the data before sending to syslog            |
-| syslog_pubkey                      | The public key to use for encryption                 |
-| syslog_secret                      | The private key to use for encryption                |
-| rabbitmq_additional_allowed_events | Additional events that can be logged to RabbitMQ     |
-| rabbitmq_log_pii                   | Log PII data to RabbitMQ                             |
-
-There are currently three logging destinations available: the database, syslog and rabbitmq.
+### Setup
 
 #### Database logging
 
-The basic `AuditLog` model is available and by default configured. If a different model is
-preferred to use, the `auditlog_model` option can be set to the actual class to use.
+To log to the database, there needs to be a (eloquent) model like the `AuditLog` model. The basic
+`MinVWS\Logging\Laravel\Models\AuditLog` model is available and configured by default. Note that this model is just
+an example, you can use your own model that might encrypt the actual data for instance.
+
+To "connect" your model to the logging service, set the `auditlog_model` option (or the `AUDIT_MODEL` environment
+variable) to the actual class to use. The class must extend the Eloquent `Model` class.
 
 The default model can be created in pgsql with the following statement:
 
@@ -56,54 +56,95 @@ CREATE TABLE public.audit_logs
 );
 ```
 
-When logging to the database
-To log to the database, there needs to be a (eloquent) model like the `AuditLog` model.
-Note that this model is just an example, you can use your own model that might encrypt the
-actual data for instance.
+Laravel migrations for this table are also available in the
+[`database/migrations`](https://github.com/minvws/nl-rdo-laravel-logging/tree/main/database/migrations) directory of
+this repository. They are not loaded automatically by the service provider.
 
-To "connect" your model to the logging service, you need to set the `auditlog_model` option
-to the actual class to use.
+## Configuration
 
-See [minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger) for more information.
+The package merges its options into the `logging` configuration, so they can be configured in the `config/logging.php`
+file of your application or through environment variables. The following options are available:
 
-### Usage:
+| Option                             | Environment variable                 | Default    | Description                                                                                      |
+| ---------------------------------- | ------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------ |
+| dblog_enabled                      | `AUDIT_DBLOG_ENABLED`                | `false`    | Enable logging to the database                                                                   |
+| dblog_encrypt                      | -                                    | (derived)  | Encrypt the data before writing to the database; enabled when `AUDIT_DBLOG_THEIR_PUB_KEY` is set |
+| dblog_pubkey                       | `AUDIT_DBLOG_THEIR_PUB_KEY`          |            | The public key to use for database encryption (base64)                                           |
+| dblog_secret                       | `AUDIT_DBLOG_OUR_PRIV_KEY`           |            | The private key to use for database encryption (base64)                                          |
+| auditlog_model                     | `AUDIT_MODEL`                        | `AuditLog` | The model to use for logging to the database                                                     |
+| log_full_request                   | `AUDIT_LOG_FULL_REQUEST`             | `false`    | Log the full HTTP request                                                                        |
+| syslog_enabled                     | `AUDIT_SYSLOG_ENABLED`               | `false`    | Enable logging to syslog                                                                         |
+| syslog_base64_encode_enabled       | `AUDIT_SYSLOG_BASE64_ENCODE_ENABLED` | `true`     | Enable base64 encoding for syslog, cannot be disabled when syslog encrypt is enabled             |
+| syslog_encrypt                     | -                                    | (derived)  | Encrypt the data before sending to syslog; enabled when `AUDIT_SYSLOG_THEIR_PUB_KEY` is set      |
+| syslog_pubkey                      | `AUDIT_SYSLOG_THEIR_PUB_KEY`         |            | The public key to use for encryption (base64)                                                    |
+| syslog_secret                      | `AUDIT_SYSLOG_OUR_PRIV_KEY`          |            | The private key to use for encryption (base64)                                                   |
+| syslog_channel                     | `AUDIT_SYSLOG_CHANNEL`               |            | The Laravel log channel to use for syslog logging; the default logger is used when empty         |
+| rabbitmq_enabled                   | `AUDIT_RABBITMQ_ENABLED`             | `false`    | Enable logging to RabbitMQ                                                                       |
+| rabbitmq_additional_allowed_events | -                                    | `[]`       | Additional events that can be logged to RabbitMQ                                                 |
+| rabbitmq_log_pii                   | `AUDIT_RABBITMQ_LOG_PII`             | `false`    | Log PII data to RabbitMQ                                                                         |
 
-To use the logger, inject or resolve the `LogService` class. This class has a single method:
+There are currently three logging destinations available: the database, syslog and RabbitMQ.
+
+See [minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger) for more information, for example on how
+to generate an encryption keypair.
+
+## Usage
+
+To use the logger, inject or resolve the `LogService` class. This class has a single method, `log()`, which sends the
+event to all enabled logging destinations:
 
 ```php
-  use MinVWS\Logging\Laravel\LogService;
-  
-  $logger = app(LogService::class);
-  $logger->log((new UserLoginLogEvent())
-      ->asExecute()
-      ->withActor($user)
-      ->withData(['foo' => 'bar'])
-      ->withPiiData(['bar' => 'baz'])
-      ->withFailed(true, 'invalid login')
-  );
+use MinVWS\Logging\Laravel\LogService;
 
+$logger = app(LogService::class);
+$logger->log((new UserLoginLogEvent())
+    ->asExecute()
+    ->withActor($user)
+    ->withData(['foo' => 'bar'])
+    ->withPiiData(['bar' => 'baz'])
+    ->withFailed(true, 'invalid login')
+);
 ```
 
-## Creating custom events
+The event classes and their fluent methods are provided by
+[minvws/audit-logger](https://github.com/minvws/nl-rdo-php-audit-logger).
 
-Creating a custom event is easy. You can create a new class that extends the `MinVWS\AuditLogger\Events\Logging\GeneralLogEvent` class. 
+### Creating custom events
+
+Creating a custom event is easy. You can create a new class that extends the
+`MinVWS\AuditLogger\Events\Logging\GeneralLogEvent` class.
 
 ```php
-  use MinVWS\AuditLogger\Events\Logging\GeneralLogEvent;
-  
-  class MyCustomEvent extends GeneralLogEvent
-  {
-      public const EVENT_CODE = '991414';
-      public const EVENT_KEY = 'my_custom_event';
-  }
+use MinVWS\AuditLogger\Events\Logging\GeneralLogEvent;
 
+class MyCustomEvent extends GeneralLogEvent
+{
+    public const EVENT_CODE = '991414';
+    public const EVENT_KEY = 'my_custom_event';
+}
+```
+
+## Development
+
+Run the code style check, tests and static analysis (PHP_CodeSniffer, PHPUnit, PHPStan and Psalm):
+
+```bash
+composer test
 ```
 
 ## Contributing
-If you encounter any issues or have suggestions for improvements, please feel free to open an issue or submit a pull request on the GitHub repository of this package.
+
+If you encounter any issues or have suggestions for improvements, please open an issue or submit a pull request on the
+[GitHub repository](https://github.com/minvws/nl-rdo-laravel-logging). For non-trivial changes, we recommend opening an issue first so
+we can discuss your planned changes. This increases the chance that your pull request will be accepted.
 
 ## License
-This package is open-source and released under the European Union Public License version 1.2. You are free to use, modify, and distribute the package in accordance with the terms of the license.
+
+This repository is released under the EUPL-1.2 license. See [LICENSE](./LICENSE) for details.
+
+This repository follows the [REUSE Specification](https://reuse.software/spec-3.3/).
+See [REUSE.toml](./REUSE.toml) for details.
 
 ## Part of iCore
+
 This package is part of the iCore project.
